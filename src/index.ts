@@ -857,6 +857,7 @@ function modelLimitSummary(model: NineRouterModel, metadata?: ModelMetadata): st
 
 function mapNineRouterModel(model: NineRouterModel, enableReasoning: boolean, metadata?: ModelMetadata) {
 	const isCombo = model.owned_by === "combo";
+	const commandCode = isCommandCodeModel(model);
 	const contextWindow = modelContextWindow(model, metadata);
 	const maxTokens = modelMaxTokens(model, metadata, contextWindow);
 
@@ -890,6 +891,18 @@ function mapNineRouterModel(model: NineRouterModel, enableReasoning: boolean, me
 			supportsReasoningEffort: enableReasoning,
 			maxTokensField: "max_tokens" as const,
 			thinkingFormat: "openai" as const,
+			// Command Code (cmc/) thinking models reject any earlier assistant
+			// message without a reasoning_content echo:
+			// 400 missing_required_parameter 'messages[N].reasoning_content'.
+			// The openai-completions wire replays stored thinking when it has it
+			// and writes the placeholder when it has none; 9router strips
+			// reasoning from replies, so most turns get the placeholder.
+			...(commandCode ? {
+				requiresReasoningContentForToolCalls: true,
+				requiresReasoningContentForAllAssistantTurns: true,
+				allowsSyntheticReasoningContentForToolCalls: false,
+				syntheticReasoningContentFallback: ".",
+			} : {}),
 		},
 	};
 }
